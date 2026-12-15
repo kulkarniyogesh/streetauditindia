@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://streetaudit.local/schema/report.schema.json",
+  "title": "StreetAudit report",
+  "description": "Deterministic street audit report. The five original fields are required so existing UI and share code keep working; evidence, checklist, locale, schemaVersion and generatedAt are additive.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "severity", "categories", "issues", "recommendations"],
+  "properties": {
+    "summary": { "type": "string", "minLength": 1 },
+    "severity": { "$ref": "#/$defs/severity" },
+    "categories": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "description", "category", "severity"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "category": { "type": "string", "minLength": 1 },
+          "categoryId": { "$ref": "#/$defs/categoryId" },
+          "severity": { "$ref": "#/$defs/severity" }
+        }
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "maxItems": 5
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["detector", "checklist"],
+      "properties": {
+        "detector": { "type": "integer", "minimum": 0 },
+        "checklist": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "checklist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["categoryId", "questionId", "value"],
+        "properties": {
+          "categoryId": { "$ref": "#/$defs/categoryId" },
+          "questionId": { "type": "string", "minLength": 1 },
+          "value": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "locale": { "enum": ["en", "hi", "mr"] },
+    "schemaVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "categoryIds": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/categoryId" },
+      "uniqueItems": true
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["categoryId", "subtype", "severity", "title", "description", "evidence"],
+        "properties": {
+          "categoryId": { "$ref": "#/$defs/categoryId" },
+          "subtype": { "type": "string", "minLength": 1 },
+          "severity": { "$ref": "#/$defs/severity" },
+          "title": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "recommendationKey": { "type": "string", "minLength": 1 },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["source"],
+              "properties": {
+                "source": { "enum": ["detector", "checklist"] },
+                "classId": { "type": "string" },
+                "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+                "bbox": {
+                  "type": "array",
+                  "description": "Normalised x, y, width, height in [0,1].",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": { "type": "number", "minimum": 0, "maximum": 1 }
+                },
+                "areaShare": { "type": "number", "minimum": 0, "maximum": 1 },
+                "count": { "type": "integer", "minimum": 1 },
+                "questionId": { "type": "string" },
+                "optionValue": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "severity": { "enum": ["low", "medium", "high"] },
+    "categoryId": {
+      "enum": [
+        "road_surface",
+        "footpath_surface",
+        "garbage",
+        "footpath_obstruction",
+        "walkability",
+        "cycling",
+        "signage"
+      ]
+    }
+  }
+}

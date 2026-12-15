@@ -10,11 +10,26 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-cap/
 .output
 .vinxi
 .tanstack/**
 .nitro
 *.local
+
+# Android / Capacitor build output and machine-specific files.
+# The android/ project sources (gradle files, manifest, java, res) ARE intended
+# to be tracked — only these generated and machine-local paths stay out.
+# See ANDROID_BUILD.md section 7.
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/
+*.apk
+*.aab
+*.keystore
+*.jks
 
 # Wrangler / Cloudflare
 .wrangler/

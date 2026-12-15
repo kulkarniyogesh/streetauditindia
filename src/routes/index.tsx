@@ -1,11 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { analyzeMedia } from "@/lib/analyze.functions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { shareReport } from "@/lib/social-sharing";
+import { ChecklistPanel } from "@/components/checklist/ChecklistPanel";
+import { createTranslator, LOCALES, type Locale } from "@/lib/i18n";
+import { buildReport } from "@/lib/report/builder";
+import type { ChecklistAnswer, DetectorDetection, Report } from "@/lib/report/types";
+import {
+  StubDetectorAdapter,
+  createMockDetections,
+  type DetectorAdapter,
+} from "@/lib/detector/adapter";
 import {
   Camera,
   Video,
@@ -43,11 +52,16 @@ export const Route = createFileRoute("/")({
 });
 
 type Coords = { lat: number; lng: number; accuracy?: number; address?: string };
-type Report = Awaited<ReturnType<typeof analyzeMedia>>;
+/** Gemini's own loose shape, kept only for the dev baseline comparison. */
+type BaselineReport = Awaited<ReturnType<typeof analyzeMedia>>;
 
 const MAX_VIDEO_MS = 15_000;
 
-function Index() {
+/**
+ * Exported so the offline Capacitor/APK entry (cap/main.tsx) can mount the same
+ * screen without TanStack Start's SSR pipeline. The web route below is unchanged.
+ */
+export function Index() {
   const analyze = useServerFn(analyzeMedia);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -65,8 +79,50 @@ function Index() {
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [capturedVideo, setCapturedVideo] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [report, setReport] = useState<Report | null>(null);
   const [facing, setFacing] = useState<"environment" | "user">("environment");
+
+  // Deterministic reporting state. The detector seam is swappable; today it is
+  // the stub (or ?mockDetector=1 demo boxes). No network call is made for text.
+  const [locale, setLocale] = useState<Locale>("en");
+  const [answers, setAnswers] = useState<ChecklistAnswer[]>([]);
+  const [detections, setDetections] = useState<DetectorDetection[]>([]);
+  const [analysisAt, setAnalysisAt] = useState<string | null>(null);
+  const [analysisLocation, setAnalysisLocation] = useState<Coords | null>(null);
+  const [detector] = useState<DetectorAdapter>(() => {
+    if (typeof window === "undefined") return new StubDetectorAdapter();
+    const mock = new URLSearchParams(window.location.search).get("mockDetector") === "1";
+    return new StubDetectorAdapter(mock ? createMockDetections() : []);
+  });
+  const [geminiBaseline, setGeminiBaseline] = useState<BaselineReport | null>(null);
+  const [baselineLoading, setBaselineLoading] = useState(false);
+
+  const t = useMemo(() => createTranslator(locale), [locale]);
+
+  const geminiEnabled = useMemo(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("geminiBaseline") === "1",
+    [],
+  );
+
+  // Report is derived, not stored: editing the checklist or the language
+  // re-assembles it deterministically from the same detector snapshot.
+  const report: Report | null = useMemo(() => {
+    if (!capturedImage || !analysisAt) return null;
+    return buildReport({
+      detections,
+      answers,
+      location: analysisLocation
+        ? {
+            lat: analysisLocation.lat,
+            lng: analysisLocation.lng,
+            address: analysisLocation.address,
+          }
+        : null,
+      locale,
+      generatedAt: analysisAt,
+    });
+  }, [capturedImage, analysisAt, detections, answers, analysisLocation, locale]);
 
   // Tick clock for overlay
   useEffect(() => {
@@ -149,7 +205,8 @@ function Index() {
       lines.push(`GPS: ${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`);
       if (coords.address) {
         // truncate long addresses
-        const addr = coords.address.length > 70 ? coords.address.slice(0, 67) + "…" : coords.address;
+        const addr =
+          coords.address.length > 70 ? coords.address.slice(0, 67) + "…" : coords.address;
         lines.push(addr);
       }
     } else {
@@ -180,6 +237,32 @@ function Index() {
     });
   };
 
+  /**
+   * Local photo path: detector seam -> detections -> deterministic report.
+   * Text assembly never leaves the device; only the optional Gemini baseline
+   * below makes a network call.
+   */
+  const runLocalAnalysis = useCallback(
+    async (dataUrl: string, kind: "photo" | "video") => {
+      setAnalyzing(true);
+      try {
+        const found = await detector.detect({
+          kind: kind === "video" ? "video-frame" : "photo",
+          dataUrl,
+        });
+        setDetections(found);
+        setAnalysisLocation(coords ? { ...coords } : null);
+        setAnalysisAt(new Date().toISOString());
+      } catch (e) {
+        console.error(e);
+        toast.error("On-device analysis failed");
+      } finally {
+        setAnalyzing(false);
+      }
+    },
+    [detector, coords],
+  );
+
   const capturePhoto = useCallback(() => {
     const video = videoRef.current;
     if (!video || !cameraReady) return;
@@ -196,9 +279,12 @@ function Index() {
     const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
     setCapturedImage(dataUrl);
     setCapturedVideo(null);
-    setReport(null);
-    runAnalyze(dataUrl, "photo");
-  }, [cameraReady, coords]);
+    setAnswers([]);
+    setDetections([]);
+    setAnalysisAt(null);
+    setGeminiBaseline(null);
+    runLocalAnalysis(dataUrl, "photo");
+  }, [cameraReady, coords, runLocalAnalysis]);
 
   const startRecording = useCallback(async () => {
     const video = videoRef.current;
@@ -223,7 +309,11 @@ function Index() {
     const canvasStream = canvas.captureStream(30);
     stream.getAudioTracks().forEach((t) => canvasStream.addTrack(t));
 
-    const mimeCandidates = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    const mimeCandidates = [
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+    ];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
 
     recordChunksRef.current = [];
@@ -237,11 +327,14 @@ function Index() {
       const blob = new Blob(recordChunksRef.current, { type: mimeType || "video/webm" });
       const url = URL.createObjectURL(blob);
       setCapturedVideo(url);
-      // Capture snapshot frame with overlay for AI
+      // Capture snapshot frame with overlay for the detector
       const snap = canvas.toDataURL("image/jpeg", 0.85);
       setCapturedImage(snap);
-      setReport(null);
-      runAnalyze(snap, "video");
+      setAnswers([]);
+      setDetections([]);
+      setAnalysisAt(null);
+      setGeminiBaseline(null);
+      runLocalAnalysis(snap, "video");
     };
     rec.start();
     setIsRecording(true);
@@ -257,7 +350,7 @@ function Index() {
       }
     }, 250);
     (rec as unknown as { _interval?: number })._interval = interval as unknown as number;
-  }, [cameraReady, coords]);
+  }, [cameraReady, coords, runLocalAnalysis]);
 
   const stopRecording = useCallback(() => {
     const rec = recorderRef.current;
@@ -268,24 +361,33 @@ function Index() {
     setIsRecording(false);
   }, []);
 
-  const runAnalyze = async (dataUrl: string, kind: "photo" | "video") => {
-    setAnalyzing(true);
+  /**
+   * Dev-only: capture the old hosted-LLM result for side-by-side comparison.
+   * Not part of the product path and only reachable with ?geminiBaseline=1.
+   */
+  const runGeminiBaseline = async () => {
+    if (!capturedImage) return;
+    setBaselineLoading(true);
     try {
       const result = await analyze({
         data: {
-          imageDataUrl: dataUrl,
-          mediaKind: kind,
-          location: coords
-            ? { lat: coords.lat, lng: coords.lng, address: coords.address }
+          imageDataUrl: capturedImage,
+          mediaKind: capturedVideo ? "video" : "photo",
+          location: analysisLocation
+            ? {
+                lat: analysisLocation.lat,
+                lng: analysisLocation.lng,
+                address: analysisLocation.address,
+              }
             : null,
         },
       });
-      setReport(result);
+      setGeminiBaseline(result);
     } catch (e) {
       console.error(e);
-      toast.error(e instanceof Error ? e.message : "AI analysis failed");
+      toast.error(e instanceof Error ? e.message : "Gemini baseline failed");
     } finally {
-      setAnalyzing(false);
+      setBaselineLoading(false);
     }
   };
 
@@ -293,7 +395,11 @@ function Index() {
     setCapturedImage(null);
     if (capturedVideo) URL.revokeObjectURL(capturedVideo);
     setCapturedVideo(null);
-    setReport(null);
+    setAnswers([]);
+    setDetections([]);
+    setAnalysisAt(null);
+    setAnalysisLocation(null);
+    setGeminiBaseline(null);
   };
 
   const downloadMedia = () => {
@@ -314,8 +420,8 @@ function Index() {
     s === "high"
       ? "bg-destructive text-destructive-foreground"
       : s === "medium"
-      ? "bg-amber-500 text-white"
-      : "bg-emerald-600 text-white";
+        ? "bg-amber-500 text-white"
+        : "bg-emerald-600 text-white";
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -326,13 +432,25 @@ function Index() {
               <MapPin className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-bold leading-tight">StreetAudit</h1>
+              <h1 className="text-base font-bold leading-tight">{t.t("app.title")}</h1>
               <p className="text-[11px] text-muted-foreground leading-tight">
-                AI road & footpath reporter
+                {t.t("app.subtitle")}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1 text-xs">
+          <div className="flex items-center gap-2 text-xs">
+            <select
+              aria-label={t.t("app.language")}
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as Locale)}
+              className="rounded-md border bg-background px-1.5 py-1 text-xs"
+            >
+              {LOCALES.map((l) => (
+                <option key={l} value={l}>
+                  {t.t(`app.locale.${l}`)}
+                </option>
+              ))}
+            </select>
             <span
               className={`inline-block h-2 w-2 rounded-full ${
                 coords ? "bg-emerald-500" : "bg-amber-500"
@@ -386,12 +504,7 @@ function Index() {
 
             {/* Live preview */}
             <div className="relative overflow-hidden rounded-2xl border bg-black aspect-[3/4] sm:aspect-video">
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                className="h-full w-full object-cover"
-              />
+              <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
               {/* Location overlay preview (live) */}
               <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/55 px-3 py-2 text-white">
                 <div className="text-[10px] font-bold tracking-wider text-amber-400">
@@ -472,10 +585,10 @@ function Index() {
 
             <div className="mt-3 flex flex-wrap gap-2">
               <Button onClick={reset} variant="outline" size="sm">
-                <Camera className="mr-1.5 h-4 w-4" /> New capture
+                <Camera className="mr-1.5 h-4 w-4" /> {t.t("ui.newCapture")}
               </Button>
               <Button onClick={downloadMedia} variant="outline" size="sm">
-                <Download className="mr-1.5 h-4 w-4" /> Download
+                <Download className="mr-1.5 h-4 w-4" /> {t.t("ui.download")}
               </Button>
               {report && !analyzing && (
                 <>
@@ -484,8 +597,12 @@ function Index() {
                     onClick={async () => {
                       const res = await shareReport({
                         report,
-                        location: coords
-                          ? { lat: coords.lat, lng: coords.lng, address: coords.address }
+                        location: analysisLocation
+                          ? {
+                              lat: analysisLocation.lat,
+                              lng: analysisLocation.lng,
+                              address: analysisLocation.address,
+                            }
                           : null,
                         imageDataUrl: capturedImage,
                         videoUrl: capturedVideo,
@@ -499,31 +616,35 @@ function Index() {
                       }
                     }}
                   >
-                    <Share2 className="mr-1.5 h-4 w-4" /> Share
+                    <Share2 className="mr-1.5 h-4 w-4" /> {t.t("ui.share")}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      runAnalyze(capturedImage!, capturedVideo ? "video" : "photo")
-                    }
-                  >
-                    <RefreshCw className="mr-1.5 h-4 w-4" /> Re-analyze
-                  </Button>
+                  {geminiEnabled && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={runGeminiBaseline}
+                      disabled={baselineLoading}
+                    >
+                      {baselineLoading ? (
+                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                      ) : (
+                        <RefreshCw className="mr-1.5 h-4 w-4" />
+                      )}
+                      {t.t("ui.geminiBaseline")}
+                    </Button>
+                  )}
                 </>
               )}
             </div>
 
-            {/* AI report */}
+            {/* Deterministic report */}
             <div className="mt-4">
               {analyzing && (
                 <Card className="flex items-center gap-3 p-4">
                   <Loader2 className="h-5 w-5 animate-spin text-primary" />
                   <div>
-                    <div className="text-sm font-semibold">AI auditor analyzing scene…</div>
-                    <div className="text-xs text-muted-foreground">
-                      Identifying potholes, footpath, encroachments & traffic issues
-                    </div>
+                    <div className="text-sm font-semibold">{t.t("ui.analyzing")}</div>
+                    <div className="text-xs text-muted-foreground">{t.t("ui.localNote")}</div>
                   </div>
                 </Card>
               )}
@@ -534,12 +655,12 @@ function Index() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                          Street Audit Report
+                          {t.t("ui.report")}
                         </div>
-                        <h2 className="mt-0.5 text-lg font-bold">Summary</h2>
+                        <h2 className="mt-0.5 text-lg font-bold">{t.t("ui.summary")}</h2>
                       </div>
                       <Badge className={sevColor(report.severity)}>
-                        {report.severity.toUpperCase()}
+                        {t.t(`severity.${report.severity}`)}
                       </Badge>
                     </div>
                     <p className="mt-2 text-sm leading-relaxed text-foreground/90">
@@ -554,28 +675,32 @@ function Index() {
                         ))}
                       </div>
                     )}
-                    {coords && (
+                    {analysisLocation && (
                       <div className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground">
                         <div className="flex items-center gap-1.5">
                           <MapPin className="h-3.5 w-3.5" />
-                          {coords.address || `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`}
+                          {analysisLocation.address ||
+                            `${analysisLocation.lat.toFixed(6)}, ${analysisLocation.lng.toFixed(6)}`}
                         </div>
                         <a
-                          href={`https://www.google.com/maps?q=${coords.lat},${coords.lng}`}
+                          href={`https://www.google.com/maps?q=${analysisLocation.lat},${analysisLocation.lng}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex w-fit items-center gap-1 text-primary underline underline-offset-2 hover:opacity-80"
                         >
-                          Open in Google Maps →
+                          {t.t("ui.openMaps")} →
                         </a>
                       </div>
                     )}
+                    <p className="mt-3 text-[11px] text-muted-foreground">
+                      {detector.real ? t.t("ui.localNote") : t.t("ui.detectorStub")}
+                    </p>
                   </Card>
 
                   {report.issues.length > 0 && (
                     <Card className="p-4">
                       <h3 className="mb-3 flex items-center gap-2 text-sm font-bold">
-                        <AlertTriangle className="h-4 w-4 text-amber-500" /> Issues detected (
+                        <AlertTriangle className="h-4 w-4 text-amber-500" /> {t.t("ui.issues")} (
                         {report.issues.length})
                       </h3>
                       <ul className="space-y-3">
@@ -584,7 +709,7 @@ function Index() {
                             <div className="flex items-start justify-between gap-2">
                               <div className="font-semibold text-sm">{iss.title}</div>
                               <Badge className={`${sevColor(iss.severity)} text-[10px]`}>
-                                {iss.severity}
+                                {t.t(`severity.${iss.severity}`)}
                               </Badge>
                             </div>
                             <div className="mt-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -600,7 +725,8 @@ function Index() {
                   {report.recommendations.length > 0 && (
                     <Card className="p-4">
                       <h3 className="mb-2 flex items-center gap-2 text-sm font-bold">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Recommendations
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />{" "}
+                        {t.t("ui.recommendations")}
                       </h3>
                       <ul className="list-disc space-y-1 pl-5 text-sm">
                         {report.recommendations.map((r, i) => (
@@ -610,6 +736,25 @@ function Index() {
                     </Card>
                   )}
                 </div>
+              )}
+
+              {capturedImage && !analyzing && (
+                <>
+                  <p className="mt-4 text-xs text-muted-foreground">{t.t("ui.checklistHint")}</p>
+                  <ChecklistPanel locale={locale} answers={answers} onChange={setAnswers} />
+                </>
+              )}
+
+              {geminiEnabled && geminiBaseline && (
+                <Card className="mt-4 border-dashed p-4">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    {t.t("ui.geminiBaseline")}
+                  </div>
+                  <p className="mt-1 text-sm">{geminiBaseline.summary}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {geminiBaseline.severity.toUpperCase()} · {geminiBaseline.issues.length} issues
+                  </p>
+                </Card>
               )}
             </div>
           </>

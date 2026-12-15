@@ -1,0 +1,529 @@
+{
+  "schemaVersion": "1.0.0",
+  "rules": {
+    "scoreThreshold": 0.35,
+    "areaShare": {
+      "lowBelow": 0.03,
+      "mediumMax": 0.08
+    },
+    "escalateAtCount": 3,
+    "escalationSteps": 1,
+    "recommendationLimit": 5
+  },
+  "categories": [
+    {
+      "id": "road_surface",
+      "backedBy": "detector",
+      "labelKey": "category.road_surface.label",
+      "baseSeverity": "medium",
+      "detectorClasses": [
+        { "id": "pothole", "subtype": "pothole", "baseSeverity": "medium" },
+        { "id": "crack", "subtype": "cracking", "baseSeverity": "low" },
+        { "id": "alligator_crack", "subtype": "cracking", "baseSeverity": "medium" },
+        { "id": "raveling", "subtype": "surface_breakdown", "baseSeverity": "medium" },
+        { "id": "edge_break", "subtype": "surface_breakdown", "baseSeverity": "medium" },
+        { "id": "utility_cut", "subtype": "surface_breakdown", "baseSeverity": "medium" }
+      ],
+      "issueSubtypes": [
+        {
+          "id": "pothole",
+          "titleKey": "issue.pothole.title",
+          "descriptionKey": "issue.pothole.description",
+          "recommendationKey": "rec.pothole",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "cracking",
+          "titleKey": "issue.cracking.title",
+          "descriptionKey": "issue.cracking.description",
+          "recommendationKey": "rec.cracking",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "surface_breakdown",
+          "titleKey": "issue.surface_breakdown.title",
+          "descriptionKey": "issue.surface_breakdown.description",
+          "recommendationKey": "rec.surface_breakdown",
+          "baseSeverity": "medium"
+        }
+      ],
+      "checklist": []
+    },
+    {
+      "id": "footpath_surface",
+      "backedBy": "detector",
+      "labelKey": "category.footpath_surface.label",
+      "baseSeverity": "medium",
+      "detectorClasses": [
+        { "id": "broken_slab", "subtype": "footpath_damage", "baseSeverity": "medium" },
+        { "id": "missing_tile", "subtype": "footpath_damage", "baseSeverity": "medium" },
+        { "id": "uneven_joint", "subtype": "footpath_damage", "baseSeverity": "low" },
+        { "id": "exposed_rebar", "subtype": "footpath_hazard", "baseSeverity": "high" },
+        { "id": "open_manhole", "subtype": "footpath_hazard", "baseSeverity": "high" }
+      ],
+      "issueSubtypes": [
+        {
+          "id": "footpath_damage",
+          "titleKey": "issue.footpath_damage.title",
+          "descriptionKey": "issue.footpath_damage.description",
+          "recommendationKey": "rec.footpath_damage",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "footpath_hazard",
+          "titleKey": "issue.footpath_hazard.title",
+          "descriptionKey": "issue.footpath_hazard.description",
+          "recommendationKey": "rec.footpath_hazard",
+          "baseSeverity": "high"
+        }
+      ],
+      "checklist": []
+    },
+    {
+      "id": "garbage",
+      "backedBy": "detector",
+      "labelKey": "category.garbage.label",
+      "baseSeverity": "medium",
+      "detectorClasses": [
+        { "id": "litter_pile", "subtype": "dumped_waste", "baseSeverity": "medium" },
+        { "id": "dumped_waste", "subtype": "dumped_waste", "baseSeverity": "medium" },
+        { "id": "overflowing_bin", "subtype": "overflowing_bin", "baseSeverity": "medium" },
+        { "id": "blocked_drain", "subtype": "blocked_drain", "baseSeverity": "medium" }
+      ],
+      "issueSubtypes": [
+        {
+          "id": "dumped_waste",
+          "titleKey": "issue.dumped_waste.title",
+          "descriptionKey": "issue.dumped_waste.description",
+          "recommendationKey": "rec.dumped_waste",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "overflowing_bin",
+          "titleKey": "issue.overflowing_bin.title",
+          "descriptionKey": "issue.overflowing_bin.description",
+          "recommendationKey": "rec.overflowing_bin",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "blocked_drain",
+          "titleKey": "issue.blocked_drain.title",
+          "descriptionKey": "issue.blocked_drain.description",
+          "recommendationKey": "rec.blocked_drain",
+          "baseSeverity": "medium"
+        }
+      ],
+      "checklist": []
+    },
+    {
+      "id": "footpath_obstruction",
+      "backedBy": "checklist",
+      "labelKey": "category.footpath_obstruction.label",
+      "baseSeverity": "medium",
+      "detectorClasses": [],
+      "issueSubtypes": [
+        {
+          "id": "vendor_encroachment",
+          "titleKey": "issue.vendor_encroachment.title",
+          "descriptionKey": "issue.vendor_encroachment.description",
+          "recommendationKey": "rec.vendor_encroachment",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "goods_encroachment",
+          "titleKey": "issue.goods_encroachment.title",
+          "descriptionKey": "issue.goods_encroachment.description",
+          "recommendationKey": "rec.goods_encroachment",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "construction_encroachment",
+          "titleKey": "issue.construction_encroachment.title",
+          "descriptionKey": "issue.construction_encroachment.description",
+          "recommendationKey": "rec.construction_encroachment",
+          "baseSeverity": "high"
+        },
+        {
+          "id": "parked_vehicle_obstruction",
+          "titleKey": "issue.parked_vehicle_obstruction.title",
+          "descriptionKey": "issue.parked_vehicle_obstruction.description",
+          "recommendationKey": "rec.parked_vehicle_obstruction",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "pole_obstruction",
+          "titleKey": "issue.pole_obstruction.title",
+          "descriptionKey": "issue.pole_obstruction.description",
+          "recommendationKey": "rec.pole_obstruction",
+          "baseSeverity": "low"
+        },
+        {
+          "id": "path_partially_blocked",
+          "titleKey": "issue.path_partially_blocked.title",
+          "descriptionKey": "issue.path_partially_blocked.description",
+          "recommendationKey": "rec.path_partially_blocked",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "path_fully_blocked",
+          "titleKey": "issue.path_fully_blocked.title",
+          "descriptionKey": "issue.path_fully_blocked.description",
+          "recommendationKey": "rec.path_fully_blocked",
+          "baseSeverity": "high"
+        }
+      ],
+      "checklist": [
+        {
+          "id": "obstruction_type",
+          "labelKey": "checklist.question.obstruction_type",
+          "options": [
+            { "value": "none", "labelKey": "checklist.option.obstruction_type.none" },
+            {
+              "value": "vendor_cart",
+              "labelKey": "checklist.option.obstruction_type.vendor_cart",
+              "finding": { "subtype": "vendor_encroachment", "severity": "medium" }
+            },
+            {
+              "value": "stacked_goods",
+              "labelKey": "checklist.option.obstruction_type.stacked_goods",
+              "finding": { "subtype": "goods_encroachment", "severity": "medium" }
+            },
+            {
+              "value": "construction_material",
+              "labelKey": "checklist.option.obstruction_type.construction_material",
+              "finding": { "subtype": "construction_encroachment", "severity": "high" }
+            },
+            {
+              "value": "parked_vehicle",
+              "labelKey": "checklist.option.obstruction_type.parked_vehicle",
+              "finding": { "subtype": "parked_vehicle_obstruction", "severity": "medium" }
+            },
+            {
+              "value": "pole_signpost",
+              "labelKey": "checklist.option.obstruction_type.pole_signpost",
+              "finding": { "subtype": "pole_obstruction", "severity": "low" }
+            }
+          ]
+        },
+        {
+          "id": "path_passability",
+          "labelKey": "checklist.question.path_passability",
+          "options": [
+            { "value": "clear", "labelKey": "checklist.option.path_passability.clear" },
+            {
+              "value": "partial",
+              "labelKey": "checklist.option.path_passability.partial",
+              "finding": { "subtype": "path_partially_blocked", "severity": "medium" }
+            },
+            {
+              "value": "blocked",
+              "labelKey": "checklist.option.path_passability.blocked",
+              "finding": { "subtype": "path_fully_blocked", "severity": "high" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "walkability",
+      "backedBy": "checklist",
+      "labelKey": "category.walkability.label",
+      "baseSeverity": "medium",
+      "detectorClasses": [],
+      "issueSubtypes": [
+        {
+          "id": "missing_footpath",
+          "titleKey": "issue.missing_footpath.title",
+          "descriptionKey": "issue.missing_footpath.description",
+          "recommendationKey": "rec.missing_footpath",
+          "baseSeverity": "high"
+        },
+        {
+          "id": "missing_ramp",
+          "titleKey": "issue.missing_ramp.title",
+          "descriptionKey": "issue.missing_ramp.description",
+          "recommendationKey": "rec.missing_ramp",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "unmarked_crossing",
+          "titleKey": "issue.unmarked_crossing.title",
+          "descriptionKey": "issue.unmarked_crossing.description",
+          "recommendationKey": "rec.unmarked_crossing",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "missing_crossing",
+          "titleKey": "issue.missing_crossing.title",
+          "descriptionKey": "issue.missing_crossing.description",
+          "recommendationKey": "rec.missing_crossing",
+          "baseSeverity": "high"
+        },
+        {
+          "id": "poor_lighting",
+          "titleKey": "issue.poor_lighting.title",
+          "descriptionKey": "issue.poor_lighting.description",
+          "recommendationKey": "rec.poor_lighting",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "no_lighting",
+          "titleKey": "issue.no_lighting.title",
+          "descriptionKey": "issue.no_lighting.description",
+          "recommendationKey": "rec.no_lighting",
+          "baseSeverity": "high"
+        }
+      ],
+      "checklist": [
+        {
+          "id": "footpath_present",
+          "labelKey": "checklist.question.footpath_present",
+          "options": [
+            { "value": "yes", "labelKey": "checklist.option.footpath_present.yes" },
+            {
+              "value": "no",
+              "labelKey": "checklist.option.footpath_present.no",
+              "finding": { "subtype": "missing_footpath", "severity": "high" }
+            }
+          ]
+        },
+        {
+          "id": "kerb_ramp",
+          "labelKey": "checklist.question.kerb_ramp",
+          "options": [
+            { "value": "present", "labelKey": "checklist.option.kerb_ramp.present" },
+            {
+              "value": "missing",
+              "labelKey": "checklist.option.kerb_ramp.missing",
+              "finding": { "subtype": "missing_ramp", "severity": "medium" }
+            },
+            { "value": "not_applicable", "labelKey": "checklist.option.kerb_ramp.not_applicable" }
+          ]
+        },
+        {
+          "id": "crossing",
+          "labelKey": "checklist.question.crossing",
+          "options": [
+            { "value": "marked", "labelKey": "checklist.option.crossing.marked" },
+            {
+              "value": "unmarked",
+              "labelKey": "checklist.option.crossing.unmarked",
+              "finding": { "subtype": "unmarked_crossing", "severity": "medium" }
+            },
+            {
+              "value": "none",
+              "labelKey": "checklist.option.crossing.none",
+              "finding": { "subtype": "missing_crossing", "severity": "high" }
+            }
+          ]
+        },
+        {
+          "id": "lighting",
+          "labelKey": "checklist.question.lighting",
+          "options": [
+            { "value": "adequate", "labelKey": "checklist.option.lighting.adequate" },
+            {
+              "value": "poor",
+              "labelKey": "checklist.option.lighting.poor",
+              "finding": { "subtype": "poor_lighting", "severity": "medium" }
+            },
+            {
+              "value": "none",
+              "labelKey": "checklist.option.lighting.none",
+              "finding": { "subtype": "no_lighting", "severity": "high" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cycling",
+      "backedBy": "checklist",
+      "labelKey": "category.cycling.label",
+      "baseSeverity": "medium",
+      "detectorClasses": [],
+      "issueSubtypes": [
+        {
+          "id": "damaged_bike_lane",
+          "titleKey": "issue.damaged_bike_lane.title",
+          "descriptionKey": "issue.damaged_bike_lane.description",
+          "recommendationKey": "rec.damaged_bike_lane",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "obstructed_bike_lane",
+          "titleKey": "issue.obstructed_bike_lane.title",
+          "descriptionKey": "issue.obstructed_bike_lane.description",
+          "recommendationKey": "rec.obstructed_bike_lane",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "missing_bike_lane",
+          "titleKey": "issue.missing_bike_lane.title",
+          "descriptionKey": "issue.missing_bike_lane.description",
+          "recommendationKey": "rec.missing_bike_lane",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "faded_lane_markings",
+          "titleKey": "issue.faded_lane_markings.title",
+          "descriptionKey": "issue.faded_lane_markings.description",
+          "recommendationKey": "rec.faded_lane_markings",
+          "baseSeverity": "low"
+        },
+        {
+          "id": "missing_lane_markings",
+          "titleKey": "issue.missing_lane_markings.title",
+          "descriptionKey": "issue.missing_lane_markings.description",
+          "recommendationKey": "rec.missing_lane_markings",
+          "baseSeverity": "medium"
+        }
+      ],
+      "checklist": [
+        {
+          "id": "bike_lane",
+          "labelKey": "checklist.question.bike_lane",
+          "options": [
+            { "value": "good", "labelKey": "checklist.option.bike_lane.good" },
+            {
+              "value": "damaged",
+              "labelKey": "checklist.option.bike_lane.damaged",
+              "finding": { "subtype": "damaged_bike_lane", "severity": "medium" }
+            },
+            {
+              "value": "obstructed",
+              "labelKey": "checklist.option.bike_lane.obstructed",
+              "finding": { "subtype": "obstructed_bike_lane", "severity": "medium" }
+            },
+            {
+              "value": "none",
+              "labelKey": "checklist.option.bike_lane.none",
+              "finding": { "subtype": "missing_bike_lane", "severity": "medium" }
+            }
+          ]
+        },
+        {
+          "id": "lane_markings",
+          "labelKey": "checklist.question.lane_markings",
+          "options": [
+            { "value": "clear", "labelKey": "checklist.option.lane_markings.clear" },
+            {
+              "value": "faded",
+              "labelKey": "checklist.option.lane_markings.faded",
+              "finding": { "subtype": "faded_lane_markings", "severity": "low" }
+            },
+            {
+              "value": "missing",
+              "labelKey": "checklist.option.lane_markings.missing",
+              "finding": { "subtype": "missing_lane_markings", "severity": "medium" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "signage",
+      "backedBy": "checklist",
+      "labelKey": "category.signage.label",
+      "baseSeverity": "medium",
+      "detectorClasses": [],
+      "issueSubtypes": [
+        {
+          "id": "damaged_sign",
+          "titleKey": "issue.damaged_sign.title",
+          "descriptionKey": "issue.damaged_sign.description",
+          "recommendationKey": "rec.damaged_sign",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "obscured_sign",
+          "titleKey": "issue.obscured_sign.title",
+          "descriptionKey": "issue.obscured_sign.description",
+          "recommendationKey": "rec.obscured_sign",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "missing_sign",
+          "titleKey": "issue.missing_sign.title",
+          "descriptionKey": "issue.missing_sign.description",
+          "recommendationKey": "rec.missing_sign",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "signal_failure",
+          "titleKey": "issue.signal_failure.title",
+          "descriptionKey": "issue.signal_failure.description",
+          "recommendationKey": "rec.signal_failure",
+          "baseSeverity": "high"
+        },
+        {
+          "id": "no_signal",
+          "titleKey": "issue.no_signal.title",
+          "descriptionKey": "issue.no_signal.description",
+          "recommendationKey": "rec.no_signal",
+          "baseSeverity": "medium"
+        },
+        {
+          "id": "conflicting_signage",
+          "titleKey": "issue.conflicting_signage.title",
+          "descriptionKey": "issue.conflicting_signage.description",
+          "recommendationKey": "rec.conflicting_signage",
+          "baseSeverity": "high"
+        }
+      ],
+      "checklist": [
+        {
+          "id": "sign_condition",
+          "labelKey": "checklist.question.sign_condition",
+          "options": [
+            { "value": "good", "labelKey": "checklist.option.sign_condition.good" },
+            {
+              "value": "damaged",
+              "labelKey": "checklist.option.sign_condition.damaged",
+              "finding": { "subtype": "damaged_sign", "severity": "medium" }
+            },
+            {
+              "value": "obscured",
+              "labelKey": "checklist.option.sign_condition.obscured",
+              "finding": { "subtype": "obscured_sign", "severity": "medium" }
+            },
+            {
+              "value": "missing",
+              "labelKey": "checklist.option.sign_condition.missing",
+              "finding": { "subtype": "missing_sign", "severity": "medium" }
+            }
+          ]
+        },
+        {
+          "id": "signal_condition",
+          "labelKey": "checklist.question.signal_condition",
+          "options": [
+            { "value": "working", "labelKey": "checklist.option.signal_condition.working" },
+            {
+              "value": "not_working",
+              "labelKey": "checklist.option.signal_condition.not_working",
+              "finding": { "subtype": "signal_failure", "severity": "high" }
+            },
+            {
+              "value": "not_present",
+              "labelKey": "checklist.option.signal_condition.not_present",
+              "finding": { "subtype": "no_signal", "severity": "medium" }
+            }
+          ]
+        },
+        {
+          "id": "conflicting_signs",
+          "labelKey": "checklist.question.conflicting_signs",
+          "options": [
+            { "value": "no", "labelKey": "checklist.option.conflicting_signs.no" },
+            {
+              "value": "yes",
+              "labelKey": "checklist.option.conflicting_signs.yes",
+              "finding": { "subtype": "conflicting_signage", "severity": "high" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
